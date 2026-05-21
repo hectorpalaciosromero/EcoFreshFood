@@ -1,0 +1,442 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# EcoFreshFood - Docker Compose Orchestration
+# Runs the complete microservices ecosystem (MySQL edition)
+# ─────────────────────────────────────────────────────────────────────────────
+
+networks:
+  ecofresh-network:
+    driver: bridge
+
+volumes:
+  mysql-users-data:
+  mysql-products-data:
+  mysql-orders-data:
+  mysql-quality-data:
+  mysql-inventory-data:
+  rabbitmq-data:
+  prometheus-data:
+  grafana-data:
+
+services:
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # INFRASTRUCTURE — Databases (MySQL 8.0, one per service)
+  # ──────────────────────────────────────────────────────────────────────────
+
+  mysql-users:
+    image: mysql:8.0
+    container_name: ecofresh-mysql-users
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root123}
+      MYSQL_DATABASE: db_users
+      MYSQL_USER: ${DB_USERNAME:-ecofresh}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+    volumes:
+      - mysql-users-data:/var/lib/mysql
+    ports:
+      - "3305:3306"
+    networks:
+      - ecofresh-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-products:
+    image: mysql:8.0
+    container_name: ecofresh-mysql-products
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root123}
+      MYSQL_DATABASE: db_products
+      MYSQL_USER: ${DB_USERNAME:-ecofresh}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+    volumes:
+      - mysql-products-data:/var/lib/mysql
+    ports:
+      - "3307:3306"
+    networks:
+      - ecofresh-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-orders:
+    image: mysql:8.0
+    container_name: ecofresh-mysql-orders
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root123}
+      MYSQL_DATABASE: db_orders
+      MYSQL_USER: ${DB_USERNAME:-ecofresh}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+    volumes:
+      - mysql-orders-data:/var/lib/mysql
+    ports:
+      - "3308:3306"
+    networks:
+      - ecofresh-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-quality:
+    image: mysql:8.0
+    container_name: ecofresh-mysql-quality
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root123}
+      MYSQL_DATABASE: db_quality
+      MYSQL_USER: ${DB_USERNAME:-ecofresh}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+    volumes:
+      - mysql-quality-data:/var/lib/mysql
+    ports:
+      - "3309:3306"
+    networks:
+      - ecofresh-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-inventory:
+    image: mysql:8.0
+    container_name: ecofresh-mysql-inventory
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root123}
+      MYSQL_DATABASE: db_inventory
+      MYSQL_USER: ${DB_USERNAME:-ecofresh}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+    volumes:
+      - mysql-inventory-data:/var/lib/mysql
+    ports:
+      - "3310:3306"
+    networks:
+      - ecofresh-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # INFRASTRUCTURE — Message Broker
+  # ──────────────────────────────────────────────────────────────────────────
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: ecofresh-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"    # AMQP protocol
+      - "15672:15672"  # Management UI → http://localhost:15672
+    networks:
+      - ecofresh-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # INFRASTRUCTURE — Observability Stack
+  # ──────────────────────────────────────────────────────────────────────────
+
+  zipkin:
+    image: openzipkin/zipkin:3
+    container_name: ecofresh-zipkin
+    ports:
+      - "9411:9411"    # Zipkin UI → http://localhost:9411
+    networks:
+      - ecofresh-network
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: ecofresh-prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+    ports:
+      - "9090:9090"    # Prometheus UI → http://localhost:9090
+    networks:
+      - ecofresh-network
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: ecofresh-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASS:-ecofresh123}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"    # Grafana UI → http://localhost:3000 (admin/ecofresh123)
+    networks:
+      - ecofresh-network
+    depends_on:
+      - prometheus
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # SPRING CLOUD — Config Server (starts first)
+  # ──────────────────────────────────────────────────────────────────────────
+
+  config-server:
+    build:
+      context: ./infrastructure/config-server
+      dockerfile: Dockerfile
+    container_name: ecofresh-config-server
+    ports:
+      - "8888:8888"
+    networks:
+      - ecofresh-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8888/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # SPRING CLOUD — Eureka Service Discovery
+  # ──────────────────────────────────────────────────────────────────────────
+
+  eureka-server:
+    build:
+      context: ./infrastructure/eureka-server
+      dockerfile: Dockerfile
+    container_name: ecofresh-eureka
+    ports:
+      - "8761:8761"    # Eureka dashboard → http://localhost:8761
+    networks:
+      - ecofresh-network
+    depends_on:
+      config-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # SPRING CLOUD — API Gateway
+  # ──────────────────────────────────────────────────────────────────────────
+
+  api-gateway:
+    build:
+      context: ./infrastructure/api-gateway
+      dockerfile: Dockerfile
+    container_name: ecofresh-gateway
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    ports:
+      - "8080:8080"    # Main entry point → http://localhost:8080
+    networks:
+      - ecofresh-network
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # MICROSERVICES
+  # ──────────────────────────────────────────────────────────────────────────
+
+  user-service:
+    build:
+      context: ./services/user-service
+      dockerfile: Dockerfile
+    container_name: ecofresh-user-service
+    environment:
+      DB_USERNAME: ${DB_USERNAME:-ecofresh}
+      DB_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    ports:
+      - "8081:8081"
+    networks:
+      - ecofresh-network
+    depends_on:
+      mysql-users:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  product-service:
+    build:
+      context: ./services/product-service
+      dockerfile: Dockerfile
+    container_name: ecofresh-product-service
+    environment:
+      DB_USERNAME: ${DB_USERNAME:-ecofresh}
+      DB_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "8082:8082"
+    networks:
+      - ecofresh-network
+    depends_on:
+      mysql-products:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  order-service:
+    build:
+      context: ./services/order-service
+      dockerfile: Dockerfile
+    container_name: ecofresh-order-service
+    environment:
+      DB_USERNAME: ${DB_USERNAME:-ecofresh}
+      DB_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "8083:8083"
+    networks:
+      - ecofresh-network
+    depends_on:
+      mysql-orders:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      product-service:
+        condition: service_started
+
+  quality-service:
+    build:
+      context: ./services/quality-service
+      dockerfile: Dockerfile
+    container_name: ecofresh-quality-service
+    environment:
+      DB_USERNAME: ${DB_USERNAME:-ecofresh}
+      DB_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "8084:8084"
+    networks:
+      - ecofresh-network
+    depends_on:
+      mysql-quality:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  inventory-service:
+    build:
+      context: ./services/inventory-service
+      dockerfile: Dockerfile
+    container_name: ecofresh-inventory-service
+    environment:
+      DB_USERNAME: ${DB_USERNAME:-ecofresh}
+      DB_PASSWORD: ${DB_PASSWORD:-ecofresh123}
+    ports:
+      - "8085:8085"
+    networks:
+      - ecofresh-network
+    depends_on:
+      mysql-inventory:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  report-service:
+    build:
+      context: ./services/report-service
+      dockerfile: Dockerfile
+    container_name: ecofresh-report-service
+    ports:
+      - "8086:8086"
+    networks:
+      - ecofresh-network
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      order-service:
+        condition: service_started
+      quality-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+
+  notification-service:
+    build:
+      context: ./services/notification-service
+      dockerfile: Dockerfile
+    container_name: ecofresh-notification-service
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "8087:8087"
+    networks:
+      - ecofresh-network
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # FRONTEND — Angular 18
+  # ──────────────────────────────────────────────────────────────────────────
+
+  frontend:
+    build:
+      context: ./frontend/ecofreshfood-angular
+      dockerfile: Dockerfile
+    container_name: ecofresh-frontend
+    ports:
+      - "4200:80"      # Angular app → http://localhost:4200
+    networks:
+      - ecofresh-network
+    depends_on:
+      - api-gateway

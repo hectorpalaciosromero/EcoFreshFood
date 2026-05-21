@@ -1,0 +1,41 @@
+# Dependencias de Node (Angular)
+node_modules/
+dist/
+.angular/
+
+# Dependencias de Java / Spring Boot
+target/
+*.jar
+*.war
+*.ear
+.mvn/
+!/.mvn/wrapper/maven-wrapper.jar
+
+# Variables de Entorno (¡Nunca subir a Git!)
+.env
+.env.local
+
+# Volúmenes de Docker (Bases de Datos, RabbitMQ, Grafana)
+/mysql-*-data/
+/rabbitmq-data/
+/prometheus-data/
+/grafana-data/
+
+# IDEs y Editores (IntelliJ, VS Code, Eclipse)
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.project
+.classpath
+.settings/
+
+# Archivos del Sistema Operativo
+.DS_Store
+Thumbs.db
+
+# Logs y Reportes (Angular y Spring Boot)
+*.log
+logs/
+coverage/
